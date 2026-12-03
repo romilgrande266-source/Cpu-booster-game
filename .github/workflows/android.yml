@@ -18,11 +18,6 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # 14742923 = command-line tools 20.0, the version already preinstalled on the
-      # ubuntu runner. When the versions match, the action reuses the preinstalled
-      # sdkmanager and downloads nothing. Without this pin, the action's default
-      # (v3: 16.0, v4.0.4: 22.0) never matches the runner, so it downloads a
-      # different sdkmanager from dl.google.com on every run.
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
@@ -34,12 +29,28 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Find Gradle project
+        id: locate
+        run: |
+          f=$(find . -name settings.gradle.kts -not -path '*/build/*' -not -path './.git/*' | head -n1)
+          if [ -z "$f" ]; then
+            f=$(find . -name settings.gradle -not -path '*/build/*' -not -path './.git/*' | head -n1)
+          fi
+          if [ -z "$f" ]; then
+            echo "No settings.gradle or settings.gradle.kts found anywhere in the repo." >&2
+            exit 1
+          fi
+          dir=$(dirname "$f")
+          echo "Gradle project found in: $dir"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
       - name: Build ARMv7 and ARM64 release APKs
+        working-directory: ${{ steps.locate.outputs.dir }}
         run: gradle --no-daemon assembleRelease
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: CPU-BOOSTER-APKs
-          path: app/build/outputs/apk/release/*.apk
+          path: ${{ steps.locate.outputs.dir }}/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
